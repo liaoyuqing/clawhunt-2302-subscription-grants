@@ -1,0 +1,12 @@
+$ python scripts/ac_demo.py --label pg16
+# started 2026-12-05T13:58:28Z
+backend=postgresql
+max_quota_per_template=20
+ac1 quota series: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 20, 20, 20]
+ac2 unknown template status: 422
+ac3 consume results: ['4:ok', '1:ok', '2:ok', '3:denied', '0:denied']
+ac4 scenes: {'tpl_post_audit': (0, True), 'tpl_ticket_remind': (1, False)}
+wrote docs\checks\ac-states-pg16.log rows=22 backend=postgresql stamp=2026-12-05T13:58:57Z
+AC DEMO OK
+
+EXIT=0

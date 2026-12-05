@@ -1,0 +1,24 @@
+# AC | check item | expected | actual | evidence file
+# generated 2026-12-05T13:58:57Z backend=postgresql
+AC1|quota after first accept|1|1|ac-states-pg16.log
+AC1|quota after second accept|2|2|ac-states-pg16.log
+AC1|quota at the 19th accept|19|19|ac-states-pg16.log
+AC1|quota at the 20th accept|20|20|ac-states-pg16.log
+AC1|quota after the 23rd accept (ceiling holds)|20|20|ac-states-pg16.log
+AC1|persisted quota equals ceiling|20|20|ac-states-pg16.log
+AC1|persisted accept_count still counts every accept|23|23|ac-states-pg16.log
+AC1|last_accepted_at is set|True|True|ac-states-pg16.log
+AC2|unknown template_id status|422|422|ac-states-pg16.log
+AC2|known template_id status|200|200|ac-states-pg16.log
+AC2|rows created by the rejected request|0|0|ac-states-pg16.log
+AC3|successful consumes|3|3|ac-states-pg16.log
+AC3|refused consumes|2|2|ac-states-pg16.log
+AC3|remaining quota|0|0|ac-states-pg16.log
+AC3|never negative|True|True|ac-states-pg16.log
+AC4|GET status|200|200|ac-states-pg16.log
+AC4|ticket scene quota|1|1|ac-states-pg16.log
+AC4|ticket scene always_rejected|False|False|ac-states-pg16.log
+AC4|post scene quota|0|0|ac-states-pg16.log
+AC4|post scene reject_count|1|1|ac-states-pg16.log
+AC4|post scene always_rejected|True|True|ac-states-pg16.log
+AC4|scene label of ticket template|ticket|ticket|ac-states-pg16.log

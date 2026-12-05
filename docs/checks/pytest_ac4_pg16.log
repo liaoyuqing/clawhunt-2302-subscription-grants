@@ -1,0 +1,6 @@
+$ python -m pytest tests/test_ac4_get_grants.py
+# started 2026-12-05T13:58:13Z
+.....                                                                    [100%]
+5 passed in 11.90s
+
+EXIT=0

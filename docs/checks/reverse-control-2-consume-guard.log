@@ -1,0 +1,671 @@
+# control 2: consume without the quota > 0 predicate
+# mutated file: app/service.py
+# targeted test: tests/test_ac3_consume_concurrency.py
+# expected: non-zero exit
+FFF..                                                                    [100%]
+================================== FAILURES ===================================
+________________ test_five_concurrent_consumers_on_quota_three ________________
+
+self = <sqlalchemy.engine.base.Connection object at 0x000001FBF180A110>
+dialect = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x000001FBF172F810>
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x000001FBF1808E10>
+statement = <sqlalchemy.dialects.sqlite.base.SQLiteCompiler object at 0x000001FBF180B690>
+parameters = [(1, '2026-12-05 13:51:44.073074', '1a1842b93e8a4effab665713fcbacfba', 'tpl_butler_reply', 0)]
+
+    def _exec_single_context(
+        self,
+        dialect: Dialect,
+        context: ExecutionContext,
+        statement: Union[str, Compiled],
+        parameters: Optional[_AnyMultiExecuteParams],
+    ) -> CursorResult[Any]:
+        """continue the _execute_context() method for a single DBAPI
+        cursor.execute() or cursor.executemany() call.
+    
+        """
+        if dialect.bind_typing is BindTyping.SETINPUTSIZES:
+            generic_setinputsizes = context._prepare_set_input_sizes()
+    
+            if generic_setinputsizes:
+                try:
+                    dialect.do_set_input_sizes(
+                        context.cursor, generic_setinputsizes, context
+                    )
+                except BaseException as e:
+                    self._handle_dbapi_exception(
+                        e, str(statement), parameters, None, context
+                    )
+    
+        cursor, str_statement, parameters = (
+            context.cursor,
+            context.statement,
+            context.parameters,
+        )
+    
+        effective_parameters: Optional[_AnyExecuteParams]
+    
+        if not context.executemany:
+            effective_parameters = parameters[0]
+        else:
+            effective_parameters = parameters
+    
+        if self._has_events or self.engine._has_events:
+            for fn in self.dispatch.before_cursor_execute:
+                str_statement, effective_parameters = fn(
+                    self,
+                    cursor,
+                    str_statement,
+                    effective_parameters,
+                    context,
+                    context.executemany,
+                )
+    
+        if self._echo:
+            self._log_info(str_statement)
+    
+            stats = context._get_cache_stats()
+    
+            if not self.engine.hide_parameters:
+                self._log_info(
+                    "[%s] %r",
+                    stats,
+                    sql_util._repr_params(
+                        effective_parameters,
+                        batches=10,
+                        ismulti=context.executemany,
+                    ),
+                )
+            else:
+                self._log_info(
+                    "[%s] [SQL parameters hidden due to hide_parameters=True]",
+                    stats,
+                )
+    
+        evt_handled: bool = False
+        try:
+            if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                effective_parameters = cast(
+                    "_CoreMultiExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_executemany:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_executemany(
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                    )
+            elif not effective_parameters and context.no_parameters:
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute_no_params:
+                        if fn(cursor, str_statement, context):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_execute_no_params(
+                        cursor, str_statement, context
+                    )
+            else:
+                effective_parameters = cast(
+                    "_CoreSingleExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+>                   self.dialect.do_execute(
+                        cursor, str_statement, effective_parameters, context
+                    )
+
+<repo> 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x000001FBF172F810>
+cursor = <sqlite3.Cursor object at 0x000001FBF1812A40>
+statement = 'UPDATE subscription_grants SET quota=(subscription_grants.quota - ?), updated_at=? WHERE subscription_grants.member_i... AND subscription_grants.template_id = ? AND subscription_grants.quota >= ? AND subscription_grants.deleted_at IS NULL'
+parameters = (1, '2026-12-05 13:51:44.073074', '1a1842b93e8a4effab665713fcbacfba', 'tpl_butler_reply', 0)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x000001FBF1808E10>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlite3.IntegrityError: CHECK constraint failed: ck_subscription_grants_ck_subscription_grants_quota_non_negative
+
+<repo> IntegrityError
+
+The above exception was the direct cause of the following exception:
+
+engine = Engine(sqlite+pysqlit<repo>)
+session_factory = sessionmaker(class_='Session', future=True, bind=Engine(sqlite+pysqlit<repo>), autoflush=True, expire_on_commit=False)
+fresh_member = UUID('1a1842b9-3e8a-4eff-ab66-5713fcbacfba')
+
+    def test_five_concurrent_consumers_on_quota_three(engine, session_factory, fresh_member):
+        member = fresh_member
+        with session_factory() as setup:
+            service.seed_grant(
+                setup, member_id=member, template_id=TPL, quota=3, org_id=ORG
+            )
+        barrier = threading.Barrier(5)
+    
+        def worker() -> bool:
+            with session_factory() as s:
+                barrier.wait(timeout=10)
+                return service.consume_quota(s, member, TPL)
+    
+        with ThreadPoolExecutor(max_workers=5) as pool:
+>           results = list(pool.map(lambda _i: worker(), range(5)))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_ac3_consume_concurrency.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<repo> in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in _result_or_cancel
+    return fut.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^
+<repo> in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+<repo> in __get_result
+    raise self._exception
+<repo> in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_ac3_consume_concurrency.py:31: in <lambda>
+    results = list(pool.map(lambda _i: worker(), range(5)))
+                                       ^^^^^^^^
+tests\test_ac3_consume_concurrency.py:28: in worker
+    return service.consume_quota(s, member, TPL)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+app\service.py:377: in consume_quota
+    result = session.execute(
+<repo> in execute
+    return self._execute_internal(
+<repo> in _execute_internal
+    result: Result[Any] = compile_state_cls.orm_execute_statement(
+<repo> in orm_execute_statement
+    return super().orm_execute_statement(
+<repo> in orm_execute_statement
+    result = conn.execute(
+<repo> in execute
+    return meth(
+<repo> in _execute_on_connection
+    return connection._execute_clauseelement(
+<repo> in _execute_clauseelement
+    ret = self._execute_context(
+<repo> in _execute_context
+    return self._exec_single_context(
+<repo> in _exec_single_context
+    self._handle_dbapi_exception(
+<repo> in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+<repo> in _exec_single_context
+    self.dialect.do_execute(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x000001FBF172F810>
+cursor = <sqlite3.Cursor object at 0x000001FBF1812A40>
+statement = 'UPDATE subscription_grants SET quota=(subscription_grants.quota - ?), updated_at=? WHERE subscription_grants.member_i... AND subscription_grants.template_id = ? AND subscription_grants.quota >= ? AND subscription_grants.deleted_at IS NULL'
+parameters = (1, '2026-12-05 13:51:44.073074', '1a1842b93e8a4effab665713fcbacfba', 'tpl_butler_reply', 0)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x000001FBF1808E10>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) CHECK constraint failed: ck_subscription_grants_ck_subscription_grants_quota_non_negative
+E       [SQL: UPDATE subscription_grants SET quota=(subscription_grants.quota - ?), updated_at=? WHERE subscription_grants.member_id = ? AND subscription_grants.template_id = ? AND subscription_grants.quota >= ? AND subscription_grants.deleted_at IS NULL]
+E       [parameters: (1, '2026-12-05 13:51:44.073074', '1a1842b93e8a4effab665713fcbacfba', 'tpl_butler_reply', 0)]
+E       (Background on this error at: http<repo>)
+
+<repo> IntegrityError
+_______________________ test_quota_never_goes_negative ________________________
+
+self = <sqlalchemy.engine.base.Connection object at 0x000001FBF29A7F50>
+dialect = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x000001FBF172F810>
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x000001FBF29A6B10>
+statement = <sqlalchemy.dialects.sqlite.base.SQLiteCompiler object at 0x000001FBF180B690>
+parameters = [(1, '2026-12-05 13:51:44.678386', 'a7f7c8b7fe7f4c71a126d31ab2eb1b88', 'tpl_butler_reply', 0)]
+
+    def _exec_single_context(
+        self,
+        dialect: Dialect,
+        context: ExecutionContext,
+        statement: Union[str, Compiled],
+        parameters: Optional[_AnyMultiExecuteParams],
+    ) -> CursorResult[Any]:
+        """continue the _execute_context() method for a single DBAPI
+        cursor.execute() or cursor.executemany() call.
+    
+        """
+        if dialect.bind_typing is BindTyping.SETINPUTSIZES:
+            generic_setinputsizes = context._prepare_set_input_sizes()
+    
+            if generic_setinputsizes:
+                try:
+                    dialect.do_set_input_sizes(
+                        context.cursor, generic_setinputsizes, context
+                    )
+                except BaseException as e:
+                    self._handle_dbapi_exception(
+                        e, str(statement), parameters, None, context
+                    )
+    
+        cursor, str_statement, parameters = (
+            context.cursor,
+            context.statement,
+            context.parameters,
+        )
+    
+        effective_parameters: Optional[_AnyExecuteParams]
+    
+        if not context.executemany:
+            effective_parameters = parameters[0]
+        else:
+            effective_parameters = parameters
+    
+        if self._has_events or self.engine._has_events:
+            for fn in self.dispatch.before_cursor_execute:
+                str_statement, effective_parameters = fn(
+                    self,
+                    cursor,
+                    str_statement,
+                    effective_parameters,
+                    context,
+                    context.executemany,
+                )
+    
+        if self._echo:
+            self._log_info(str_statement)
+    
+            stats = context._get_cache_stats()
+    
+            if not self.engine.hide_parameters:
+                self._log_info(
+                    "[%s] %r",
+                    stats,
+                    sql_util._repr_params(
+                        effective_parameters,
+                        batches=10,
+                        ismulti=context.executemany,
+                    ),
+                )
+            else:
+                self._log_info(
+                    "[%s] [SQL parameters hidden due to hide_parameters=True]",
+                    stats,
+                )
+    
+        evt_handled: bool = False
+        try:
+            if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                effective_parameters = cast(
+                    "_CoreMultiExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_executemany:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_executemany(
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                    )
+            elif not effective_parameters and context.no_parameters:
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute_no_params:
+                        if fn(cursor, str_statement, context):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_execute_no_params(
+                        cursor, str_statement, context
+                    )
+            else:
+                effective_parameters = cast(
+                    "_CoreSingleExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+>                   self.dialect.do_execute(
+                        cursor, str_statement, effective_parameters, context
+                    )
+
+<repo> 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x000001FBF172F810>
+cursor = <sqlite3.Cursor object at 0x000001FBF38045C0>
+statement = 'UPDATE subscription_grants SET quota=(subscription_grants.quota - ?), updated_at=? WHERE subscription_grants.member_i... AND subscription_grants.template_id = ? AND subscription_grants.quota >= ? AND subscription_grants.deleted_at IS NULL'
+parameters = (1, '2026-12-05 13:51:44.678386', 'a7f7c8b7fe7f4c71a126d31ab2eb1b88', 'tpl_butler_reply', 0)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x000001FBF29A6B10>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlite3.IntegrityError: CHECK constraint failed: ck_subscription_grants_ck_subscription_grants_quota_non_negative
+
+<repo> IntegrityError
+
+The above exception was the direct cause of the following exception:
+
+session_factory = sessionmaker(class_='Session', future=True, bind=Engine(sqlite+pysqlit<repo>), autoflush=True, expire_on_commit=False)
+fresh_member = UUID('a7f7c8b7-fe7f-4c71-a126-d31ab2eb1b88')
+
+    def test_quota_never_goes_negative(session_factory, fresh_member):
+        member = fresh_member
+        with session_factory() as setup:
+            service.seed_grant(
+                setup, member_id=member, template_id=TPL, quota=2, org_id=ORG
+            )
+        barrier = threading.Barrier(8)
+    
+        def worker() -> bool:
+            with session_factory() as s:
+                barrier.wait(timeout=10)
+                return service.consume_quota(s, member, TPL)
+    
+        with ThreadPoolExecutor(max_workers=8) as pool:
+>           results = list(pool.map(lambda _i: worker(), range(8)))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_ac3_consume_concurrency.py:54: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<repo> in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in _result_or_cancel
+    return fut.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^
+<repo> in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+<repo> in __get_result
+    raise self._exception
+<repo> in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_ac3_consume_concurrency.py:54: in <lambda>
+    results = list(pool.map(lambda _i: worker(), range(8)))
+                                       ^^^^^^^^
+tests\test_ac3_consume_concurrency.py:51: in worker
+    return service.consume_quota(s, member, TPL)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+app\service.py:377: in consume_quota
+    result = session.execute(
+<repo> in execute
+    return self._execute_internal(
+<repo> in _execute_internal
+    result: Result[Any] = compile_state_cls.orm_execute_statement(
+<repo> in orm_execute_statement
+    return super().orm_execute_statement(
+<repo> in orm_execute_statement
+    result = conn.execute(
+<repo> in execute
+    return meth(
+<repo> in _execute_on_connection
+    return connection._execute_clauseelement(
+<repo> in _execute_clauseelement
+    ret = self._execute_context(
+<repo> in _execute_context
+    return self._exec_single_context(
+<repo> in _exec_single_context
+    self._handle_dbapi_exception(
+<repo> in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+<repo> in _exec_single_context
+    self.dialect.do_execute(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x000001FBF172F810>
+cursor = <sqlite3.Cursor object at 0x000001FBF38045C0>
+statement = 'UPDATE subscription_grants SET quota=(subscription_grants.quota - ?), updated_at=? WHERE subscription_grants.member_i... AND subscription_grants.template_id = ? AND subscription_grants.quota >= ? AND subscription_grants.deleted_at IS NULL'
+parameters = (1, '2026-12-05 13:51:44.678386', 'a7f7c8b7fe7f4c71a126d31ab2eb1b88', 'tpl_butler_reply', 0)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x000001FBF29A6B10>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) CHECK constraint failed: ck_subscription_grants_ck_subscription_grants_quota_non_negative
+E       [SQL: UPDATE subscription_grants SET quota=(subscription_grants.quota - ?), updated_at=? WHERE subscription_grants.member_id = ? AND subscription_grants.template_id = ? AND subscription_grants.quota >= ? AND subscription_grants.deleted_at IS NULL]
+E       [parameters: (1, '2026-12-05 13:51:44.678386', 'a7f7c8b7fe7f4c71a126d31ab2eb1b88', 'tpl_butler_reply', 0)]
+E       (Background on this error at: http<repo>)
+
+<repo> IntegrityError
+__________________ test_consume_on_empty_quota_returns_false __________________
+
+self = <sqlalchemy.engine.base.Connection object at 0x000001FBF1809F50>
+dialect = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x000001FBF172F810>
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x000001FBF180A090>
+statement = <sqlalchemy.dialects.sqlite.base.SQLiteCompiler object at 0x000001FBF180B690>
+parameters = [(1, '2026-12-05 13:51:45.047331', '4009086ec02a47778026a238870b070c', 'tpl_butler_reply', 0)]
+
+    def _exec_single_context(
+        self,
+        dialect: Dialect,
+        context: ExecutionContext,
+        statement: Union[str, Compiled],
+        parameters: Optional[_AnyMultiExecuteParams],
+    ) -> CursorResult[Any]:
+        """continue the _execute_context() method for a single DBAPI
+        cursor.execute() or cursor.executemany() call.
+    
+        """
+        if dialect.bind_typing is BindTyping.SETINPUTSIZES:
+            generic_setinputsizes = context._prepare_set_input_sizes()
+    
+            if generic_setinputsizes:
+                try:
+                    dialect.do_set_input_sizes(
+                        context.cursor, generic_setinputsizes, context
+                    )
+                except BaseException as e:
+                    self._handle_dbapi_exception(
+                        e, str(statement), parameters, None, context
+                    )
+    
+        cursor, str_statement, parameters = (
+            context.cursor,
+            context.statement,
+            context.parameters,
+        )
+    
+        effective_parameters: Optional[_AnyExecuteParams]
+    
+        if not context.executemany:
+            effective_parameters = parameters[0]
+        else:
+            effective_parameters = parameters
+    
+        if self._has_events or self.engine._has_events:
+            for fn in self.dispatch.before_cursor_execute:
+                str_statement, effective_parameters = fn(
+                    self,
+                    cursor,
+                    str_statement,
+                    effective_parameters,
+                    context,
+                    context.executemany,
+                )
+    
+        if self._echo:
+            self._log_info(str_statement)
+    
+            stats = context._get_cache_stats()
+    
+            if not self.engine.hide_parameters:
+                self._log_info(
+                    "[%s] %r",
+                    stats,
+                    sql_util._repr_params(
+                        effective_parameters,
+                        batches=10,
+                        ismulti=context.executemany,
+                    ),
+                )
+            else:
+                self._log_info(
+                    "[%s] [SQL parameters hidden due to hide_parameters=True]",
+                    stats,
+                )
+    
+        evt_handled: bool = False
+        try:
+            if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                effective_parameters = cast(
+                    "_CoreMultiExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_executemany:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_executemany(
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                    )
+            elif not effective_parameters and context.no_parameters:
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute_no_params:
+                        if fn(cursor, str_statement, context):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_execute_no_params(
+                        cursor, str_statement, context
+                    )
+            else:
+                effective_parameters = cast(
+                    "_CoreSingleExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+>                   self.dialect.do_execute(
+                        cursor, str_statement, effective_parameters, context
+                    )
+
+<repo> 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x000001FBF172F810>
+cursor = <sqlite3.Cursor object at 0x000001FBF3815A40>
+statement = 'UPDATE subscription_grants SET quota=(subscription_grants.quota - ?), updated_at=? WHERE subscription_grants.member_i... AND subscription_grants.template_id = ? AND subscription_grants.quota >= ? AND subscription_grants.deleted_at IS NULL'
+parameters = (1, '2026-12-05 13:51:45.047331', '4009086ec02a47778026a238870b070c', 'tpl_butler_reply', 0)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x000001FBF180A090>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlite3.IntegrityError: CHECK constraint failed: ck_subscription_grants_ck_subscription_grants_quota_non_negative
+
+<repo> IntegrityError
+
+The above exception was the direct cause of the following exception:
+
+session_factory = sessionmaker(class_='Session', future=True, bind=Engine(sqlite+pysqlit<repo>), autoflush=True, expire_on_commit=False)
+fresh_member = UUID('4009086e-c02a-4777-8026-a238870b070c')
+
+    def test_consume_on_empty_quota_returns_false(session_factory, fresh_member):
+        member = fresh_member
+        with session_factory() as setup:
+            service.seed_grant(
+                setup, member_id=member, template_id=TPL, quota=0, org_id=ORG
+            )
+        with session_factory() as s:
+>           assert service.consume_quota(s, member, TPL) is False
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_ac3_consume_concurrency.py:68: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app\service.py:377: in consume_quota
+    result = session.execute(
+<repo> in execute
+    return self._execute_internal(
+<repo> in _execute_internal
+    result: Result[Any] = compile_state_cls.orm_execute_statement(
+<repo> in orm_execute_statement
+    return super().orm_execute_statement(
+<repo> in orm_execute_statement
+    result = conn.execute(
+<repo> in execute
+    return meth(
+<repo> in _execute_on_connection
+    return connection._execute_clauseelement(
+<repo> in _execute_clauseelement
+    ret = self._execute_context(
+<repo> in _execute_context
+    return self._exec_single_context(
+<repo> in _exec_single_context
+    self._handle_dbapi_exception(
+<repo> in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+<repo> in _exec_single_context
+    self.dialect.do_execute(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x000001FBF172F810>
+cursor = <sqlite3.Cursor object at 0x000001FBF3815A40>
+statement = 'UPDATE subscription_grants SET quota=(subscription_grants.quota - ?), updated_at=? WHERE subscription_grants.member_i... AND subscription_grants.template_id = ? AND subscription_grants.quota >= ? AND subscription_grants.deleted_at IS NULL'
+parameters = (1, '2026-12-05 13:51:45.047331', '4009086ec02a47778026a238870b070c', 'tpl_butler_reply', 0)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x000001FBF180A090>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) CHECK constraint failed: ck_subscription_grants_ck_subscription_grants_quota_non_negative
+E       [SQL: UPDATE subscription_grants SET quota=(subscription_grants.quota - ?), updated_at=? WHERE subscription_grants.member_id = ? AND subscription_grants.template_id = ? AND subscription_grants.quota >= ? AND subscription_grants.deleted_at IS NULL]
+E       [parameters: (1, '2026-12-05 13:51:45.047331', '4009086ec02a47778026a238870b070c', 'tpl_butler_reply', 0)]
+E       (Background on this error at: http<repo>)
+
+<repo> IntegrityError
+=========================== short test summary info ===========================
+FAILED tests/test_ac3_consume_concurrency.py::test_five_concurrent_consumers_on_quota_three
+FAILED tests/test_ac3_consume_concurrency.py::test_quota_never_goes_negative
+FAILED tests/test_ac3_consume_concurrency.py::test_consume_on_empty_quota_returns_false
+
+EXIT=1
+# verdict: RED

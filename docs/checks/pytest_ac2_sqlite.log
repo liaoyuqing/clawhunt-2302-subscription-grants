@@ -1,0 +1,6 @@
+$ python -m pytest tests/test_ac2_unknown_template.py
+# started 2026-12-05T13:48:48Z
+.....                                                                    [100%]
+5 passed in 0.29s
+
+EXIT=0

@@ -1,0 +1,33 @@
+# control 4: always_rejected never persisted
+# mutated file: app/service.py
+# targeted test: tests/test_ac4_get_grants.py
+# expected: non-zero exit
+.F...                                                                    [100%]
+================================== FAILURES ===================================
+______________________ test_always_rejected_round_trips _______________________
+
+client = <starlette.testclient.TestClient object at 0x00000205DDD2B2D0>
+
+    def test_always_rejected_round_trips(client):
+        member = str(uuid.uuid4())
+        resp = client.post(
+            "/api/mini/subscriptions/grants",
+            json={
+                "trigger": "signup_submit",
+                "results": [{"template_id": "tpl_signup_ok", "result": "reject"}],
+                "always_rejected": True,
+            },
+            headers={"X-Member-Id": member},
+        )
+        assert resp.status_code == 200, resp.text
+        listing = client.get("/api/mini/subscriptions/grants", headers={"X-Member-Id": member}).json()
+        row = [i for i in listing["items"] if i["template_id"] == "tpl_signup_ok"][0]
+>       assert row["always_rejected"] is True
+E       assert False is True
+
+tests\test_ac4_get_grants.py:49: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_ac4_get_grants.py::test_always_rejected_round_trips - asser...
+
+EXIT=1
+# verdict: RED

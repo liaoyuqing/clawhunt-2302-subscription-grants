@@ -1,0 +1,50 @@
+# control 1: accept without the 20-send ceiling
+# mutated file: app/service.py
+# targeted test: tests/test_ac1_quota_accumulate.py
+# expected: non-zero exit
+.FF....                                                                  [100%]
+================================== FAILURES ===================================
+_________________________ test_quota_stops_at_twenty __________________________
+
+session = <sqlalchemy.orm.session.Session object at 0x000001ACDCE7A2D0>
+fresh_member = UUID('020ee256-cfcb-4242-9f0f-3b07532e87cf')
+
+    def test_quota_stops_at_twenty(session, fresh_member):
+        observed = []
+        for _ in range(MAX_QUOTA_PER_TEMPLATE + 5):
+            _accept(session, fresh_member)
+            grant = service.get_grant(session, fresh_member, TPL)
+            observed.append(int(grant.quota))
+        assert observed[:20] == list(range(1, 21))
+>       assert observed[19:] == [20] * 6, observed[19:]
+E       AssertionError: [20, 21, 22, 23, 24, 25]
+E       assert [20, 21, 22, 23, 24, 25] == [20, 20, 20, 20, 20, 20]
+E         
+E         At index 1 diff: 21 != 20
+E         Use -v to get more diff
+
+tests\test_ac1_quota_accumulate.py:44: AssertionError
+_____________________ test_cap_boundary_is_exactly_twenty _____________________
+
+session = <sqlalchemy.orm.session.Session object at 0x000001ACDCE0A290>
+fresh_member = UUID('b4103b6e-0bb3-4621-8fbf-e6814d5073dd')
+
+    def test_cap_boundary_is_exactly_twenty(session, fresh_member):
+        for _ in range(19):
+            _accept(session, fresh_member)
+        grant = service.get_grant(session, fresh_member, TPL)
+        assert int(grant.quota) == 19
+        result = _accept(session, fresh_member)
+        assert result["applied"][0]["quota_after"] == 20
+        assert result["applied"][0]["capped"] is False
+        result = _accept(session, fresh_member)
+>       assert result["applied"][0]["quota_after"] == 20
+E       assert 21 == 20
+
+tests\test_ac1_quota_accumulate.py:59: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_ac1_quota_accumulate.py::test_quota_stops_at_twenty - Asser...
+FAILED tests/test_ac1_quota_accumulate.py::test_cap_boundary_is_exactly_twenty
+
+EXIT=1
+# verdict: RED

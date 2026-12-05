@@ -1,0 +1,8 @@
+$ python -m alembic -c alembic.ini upgrade head
+# started 2026-12-05T13:56:06Z
+
+--- stderr ---
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+
+EXIT=0

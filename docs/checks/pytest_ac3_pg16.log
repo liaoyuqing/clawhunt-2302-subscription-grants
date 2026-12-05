@@ -1,0 +1,6 @@
+$ python -m pytest tests/test_ac3_consume_concurrency.py
+# started 2026-12-05T13:57:58Z
+.....                                                                    [100%]
+5 passed in 12.60s
+
+EXIT=0

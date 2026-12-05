@@ -1,0 +1,6 @@
+$ python -m pytest tests/test_ac1_quota_accumulate.py
+# started 2026-12-05T13:48:46Z
+.......                                                                  [100%]
+7 passed in 0.35s
+
+EXIT=0

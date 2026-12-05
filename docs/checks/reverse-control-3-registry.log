@@ -1,0 +1,235 @@
+# control 3: template registry not validated
+# mutated file: app/schemas.py
+# targeted test: tests/test_ac2_unknown_template.py
+# expected: non-zero exit
+F...F                                                                    [100%]
+================================== FAILURES ===================================
+______________________ test_unknown_template_returns_422 ______________________
+
+client = <starlette.testclient.TestClient object at 0x0000022C5095C650>
+
+    def test_unknown_template_returns_422(client):
+        member = str(uuid.uuid4())
+>       resp = client.post(
+            "/api/mini/subscriptions/grants",
+            json={"trigger": "ticket_reminder", "results": [{"template_id": "tpl_does_not_exist", "result": "accept"}]},
+            headers={"X-Member-Id": member},
+        )
+
+tests\test_ac2_unknown_template.py:9: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<repo> in post
+    return super().post(
+<repo> in post
+    return self.request(
+<repo> in request
+    return super().request(
+<repo> in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in send
+    response = self._send_handling_auth(
+<repo> in _send_handling_auth
+    response = self._send_handling_redirects(
+<repo> in _send_handling_redirects
+    response = self._send_single_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in _send_single_request
+    response = transport.handle_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in handle_request
+    raise exc
+<repo> in handle_request
+    portal.call(self.app, scope, receive, send)
+<repo> in call
+    return cast(T_Retval, self.start_task_soon(func, *args).result())
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+<repo> in __get_result
+    raise self._exception
+<repo> in _call_func
+    retval = await retval_or_awaitable
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in __call__
+    await super().__call__(scope, receive, send)
+<repo> in __call__
+    await self.middleware_stack(scope, receive, send)
+<repo> in __call__
+    raise exc
+<repo> in __call__
+    await self.app(scope, receive, _send)
+<repo> in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+<repo> in wrapped_app
+    raise exc
+<repo> in wrapped_app
+    await app(scope, receive, sender)
+<repo> in __call__
+    await self.middleware_stack(scope, receive, send)
+<repo> in app
+    await route.handle(scope, receive, send)
+<repo> in handle
+    await self.app(scope, receive, send)
+<repo> in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+<repo> in wrapped_app
+    raise exc
+<repo> in wrapped_app
+    await app(scope, receive, sender)
+<repo> in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+<repo> in app
+    raw_response = await run_endpoint_function(
+<repo> in run_endpoint_function
+    return await run_in_threadpool(dependant.call, **values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in run_in_threadpool
+    return await anyio.to_thread.run_sync(func, *args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+<repo> in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+<repo> in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+app\api.py:54: in record_grants
+    result = service.record_callback(
+app\service.py:314: in record_callback
+    row = _apply_item(
+app\service.py:224: in _apply_item
+    scene=scene_of(template_id),
+          ^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+template_id = 'tpl_does_not_exist'
+
+    def scene_of(template_id: str) -> str:
+>       return TEMPLATE_BY_ID[template_id].scene
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'tpl_does_not_exist'
+
+app\registry.py:56: KeyError
+________________________ test_422_leaves_no_row_behind ________________________
+
+client = <starlette.testclient.TestClient object at 0x0000022C51B96010>
+session = <sqlalchemy.orm.session.Session object at 0x0000022C51B96450>
+
+    def test_422_leaves_no_row_behind(client, session):
+        from app import service
+    
+        member = str(uuid.uuid4())
+>       resp = client.post(
+            "/api/mini/subscriptions/grants",
+            json={"trigger": "ticket_reminder", "results": [{"template_id": "tpl_unknown", "result": "accept"}]},
+            headers={"X-Member-Id": member},
+        )
+
+tests\test_ac2_unknown_template.py:54: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<repo> in post
+    return super().post(
+<repo> in post
+    return self.request(
+<repo> in request
+    return super().request(
+<repo> in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in send
+    response = self._send_handling_auth(
+<repo> in _send_handling_auth
+    response = self._send_handling_redirects(
+<repo> in _send_handling_redirects
+    response = self._send_single_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in _send_single_request
+    response = transport.handle_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in handle_request
+    raise exc
+<repo> in handle_request
+    portal.call(self.app, scope, receive, send)
+<repo> in call
+    return cast(T_Retval, self.start_task_soon(func, *args).result())
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+<repo> in __get_result
+    raise self._exception
+<repo> in _call_func
+    retval = await retval_or_awaitable
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in __call__
+    await super().__call__(scope, receive, send)
+<repo> in __call__
+    await self.middleware_stack(scope, receive, send)
+<repo> in __call__
+    raise exc
+<repo> in __call__
+    await self.app(scope, receive, _send)
+<repo> in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+<repo> in wrapped_app
+    raise exc
+<repo> in wrapped_app
+    await app(scope, receive, sender)
+<repo> in __call__
+    await self.middleware_stack(scope, receive, send)
+<repo> in app
+    await route.handle(scope, receive, send)
+<repo> in handle
+    await self.app(scope, receive, send)
+<repo> in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+<repo> in wrapped_app
+    raise exc
+<repo> in wrapped_app
+    await app(scope, receive, sender)
+<repo> in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+<repo> in app
+    raw_response = await run_endpoint_function(
+<repo> in run_endpoint_function
+    return await run_in_threadpool(dependant.call, **values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in run_in_threadpool
+    return await anyio.to_thread.run_sync(func, *args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<repo> in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+<repo> in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+<repo> in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+app\api.py:54: in record_grants
+    result = service.record_callback(
+app\service.py:314: in record_callback
+    row = _apply_item(
+app\service.py:224: in _apply_item
+    scene=scene_of(template_id),
+          ^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+template_id = 'tpl_unknown'
+
+    def scene_of(template_id: str) -> str:
+>       return TEMPLATE_BY_ID[template_id].scene
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'tpl_unknown'
+
+app\registry.py:56: KeyError
+=========================== short test summary info ===========================
+FAILED tests/test_ac2_unknown_template.py::test_unknown_template_returns_422
+FAILED tests/test_ac2_unknown_template.py::test_422_leaves_no_row_behind - Ke...
+
+EXIT=1
+# verdict: RED

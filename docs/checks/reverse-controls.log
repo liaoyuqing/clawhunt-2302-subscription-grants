@@ -1,0 +1,7 @@
+# control | mutation | verdict | exit | log
+1|accept without the 20-send ceiling|RED|EXIT=1|reverse-control-1-ceiling.log
+2|consume without the quota > 0 predicate|RED|EXIT=1|reverse-control-2-consume-guard.log
+3|template registry not validated|RED|EXIT=1|reverse-control-3-registry.log
+4|always_rejected never persisted|RED|EXIT=1|reverse-control-4-always-rejected.log
+5|idempotency check removed|RED|EXIT=1|reverse-control-5-idempotency.log
+# restored suite EXIT=0
